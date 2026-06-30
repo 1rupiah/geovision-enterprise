@@ -1,0 +1,1632 @@
+// GeoVision Enterprise - Prisma Schema
+// Cloud Native Geospatial Intelligence and Asset Management Platform
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-arm64-openssl-3.0.x", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================
+// ENUMS
+// ============================================================
+
+enum UserRole {
+  SUPER_ADMIN
+  ORG_ADMIN
+  PROJECT_MANAGER
+  GIS_ANALYST
+  FIELD_ENGINEER
+  INSPECTOR
+  VIEWER
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  PENDING_VERIFICATION
+  SUSPENDED
+}
+
+enum OrganizationPlan {
+  FREE
+  STARTER
+  PROFESSIONAL
+  ENTERPRISE
+}
+
+enum OrganizationStatus {
+  ACTIVE
+  SUSPENDED
+  TRIAL
+}
+
+enum ProjectStatus {
+  DRAFT
+  ACTIVE
+  ON_HOLD
+  COMPLETED
+  ARCHIVED
+}
+
+enum ProjectType {
+  OIL_GAS
+  MINING
+  GEOTHERMAL
+  ENVIRONMENTAL
+  INFRASTRUCTURE
+  UTILITY
+  SURVEY
+  CONSTRUCTION
+  GOVERNMENT
+  OTHER
+}
+
+enum LayerType {
+  VECTOR_GEOJSON
+  VECTOR_TILE
+  RASTER_TILE
+  RASTER_IMAGE
+  WMS
+  WFS
+  SATELLITE
+  TERRAIN
+  HEATMAP
+  CLUSTER
+}
+
+enum LayerGeometryType {
+  POINT
+  LINESTRING
+  POLYGON
+  MULTIPOINT
+  MULTILINESTRING
+  MULTIPOLYGON
+  GEOMETRY_COLLECTION
+}
+
+enum AssetStatus {
+  OPERATIONAL
+  UNDER_MAINTENANCE
+  INACTIVE
+  DECOMMISSIONED
+  PLANNED
+}
+
+enum WellType {
+  PRODUCTION
+  INJECTION
+  EXPLORATION
+  MONITORING
+  DISPOSAL
+  WATER
+  GAS
+  OIL
+  GEOTHERMAL
+}
+
+enum WellStatus {
+  PRODUCING
+  SHUT_IN
+  ABANDONED
+  PLUGGED
+  DRILLING
+  COMPLETING
+  WORKOVER
+}
+
+enum PipelineType {
+  OIL
+  GAS
+  WATER
+  SLURRY
+  CHEMICAL
+  STEAM
+  CONDENSATE
+  MULTIPHASE
+}
+
+enum PipelineStatus {
+  ACTIVE
+  INACTIVE
+  UNDER_CONSTRUCTION
+  DECOMMISSIONED
+  PLANNED
+}
+
+enum SurveyType {
+  TOPOGRAPHIC
+  GEOLOGICAL
+  ENVIRONMENTAL
+  INFRASTRUCTURE
+  DRONE_AERIAL
+  GROUND_PENETRATING_RADAR
+  SEISMIC
+  GEOCHEMICAL
+  HYDROLOGICAL
+}
+
+enum SurveyStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  UNDER_REVIEW
+}
+
+enum InspectionType {
+  ROUTINE
+  SAFETY
+  ENVIRONMENTAL
+  STRUCTURAL
+  ELECTRICAL
+  PIPELINE
+  WELL
+  EQUIPMENT
+}
+
+enum InspectionStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum InspectionSeverity {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+  INFORMATIONAL
+}
+
+enum SampleType {
+  SOIL
+  WATER
+  AIR
+  SEDIMENT
+  ROCK
+  VEGETATION
+  BIOLOGICAL
+  GAS
+}
+
+enum NotificationType {
+  SYSTEM
+  ALERT
+  REMINDER
+  INFO
+  WARNING
+  CRITICAL
+}
+
+enum JobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum FileCategory {
+  DOCUMENT
+  IMAGE
+  GEOSPATIAL
+  REPORT
+  EXPORT
+  ATTACHMENT
+}
+
+enum GeofenceType {
+  CIRCULAR
+  POLYGON
+  ADMINISTRATIVE
+  EXCLUSION_ZONE
+  ALERT_ZONE
+}
+
+enum AuditAction {
+  CREATE
+  READ
+  UPDATE
+  DELETE
+  LOGIN
+  LOGOUT
+  EXPORT
+  IMPORT
+  SHARE
+  PERMISSION_CHANGE
+}
+
+// ============================================================
+// ORGANIZATIONS AND USERS
+// ============================================================
+
+model Organization {
+  id          String             @id @default(uuid()) @db.Uuid
+  name        String
+  slug        String             @unique
+  description String?
+  logo        String?
+  website     String?
+  industry    String?
+  country     String?
+  timezone    String             @default("UTC")
+  plan        OrganizationPlan   @default(FREE)
+  status      OrganizationStatus @default(TRIAL)
+  settings    Json               @default("{}")
+  metadata    Json               @default("{}")
+
+  maxUsers    Int @default(5)
+  maxProjects Int @default(3)
+  maxStorage  Int @default(10240)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  users              OrganizationUser[]
+  projects           Project[]
+  layers             Layer[]
+  assets             Asset[]
+  wells              Well[]
+  pipelines          Pipeline[]
+  miningSites        MiningSite[]
+  geothermalSites    GeothermalSite[]
+  environmentalSites EnvironmentalSite[]
+  invitations        Invitation[]
+  apiKeys            ApiKey[]
+  auditLogs          AuditLog[]
+  notifications      Notification[]
+  savedViews         SavedMapView[]
+  geofences          Geofence[]
+
+  @@index([slug])
+  @@index([status])
+  @@map("organizations")
+}
+
+model User {
+  id            String     @id @default(uuid()) @db.Uuid
+  email         String     @unique
+  passwordHash  String
+  firstName     String
+  lastName      String
+  avatar        String?
+  phone         String?
+  title         String?
+  department    String?
+  bio           String?
+  status        UserStatus @default(PENDING_VERIFICATION)
+  emailVerified Boolean    @default(false)
+  mfaEnabled    Boolean    @default(false)
+  mfaSecret     String?
+  lastLoginAt   DateTime?
+  lastLoginIp   String?
+  preferences   Json       @default("{}")
+  metadata      Json       @default("{}")
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  organizations     OrganizationUser[]
+  refreshTokens     RefreshToken[]
+  createdProjects   Project[]          @relation("ProjectCreator")
+  assignedSurveys   Survey[]           @relation("SurveyAssignee")
+  conductedSurveys  Survey[]           @relation("SurveyConductor")
+  inspections       Inspection[]       @relation("InspectionInspector")
+  notifications     Notification[]
+  auditLogs         AuditLog[]
+  comments          Comment[]
+  uploads           FileUpload[]
+  savedViews        SavedMapView[]
+  passwordResets    PasswordReset[]
+  annotations       Annotation[]
+
+  @@index([email])
+  @@index([status])
+  @@map("users")
+}
+
+model OrganizationUser {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  userId         String   @db.Uuid
+  role           UserRole @default(VIEWER)
+  isOwner        Boolean  @default(false)
+  permissions    Json     @default("[]")
+  joinedAt       DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+  @@index([organizationId])
+  @@index([userId])
+  @@map("organization_users")
+}
+
+model Invitation {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  email          String
+  role           UserRole @default(VIEWER)
+  token          String   @unique
+  expiresAt      DateTime
+  acceptedAt     DateTime?
+  invitedById    String   @db.Uuid
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([token])
+  @@index([email])
+  @@map("invitations")
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  token     String   @unique
+  expiresAt DateTime
+  ipAddress String?
+  userAgent String?
+  revoked   Boolean  @default(false)
+
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([token])
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model PasswordReset {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  token     String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([token])
+  @@map("password_resets")
+}
+
+model ApiKey {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  name           String
+  keyHash        String    @unique
+  keyPrefix      String
+  permissions    Json      @default("[]")
+  lastUsedAt     DateTime?
+  expiresAt      DateTime?
+  isActive       Boolean   @default(true)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([keyHash])
+  @@index([organizationId])
+  @@map("api_keys")
+}
+
+// ============================================================
+// PROJECTS
+// ============================================================
+
+model Project {
+  id             String        @id @default(uuid()) @db.Uuid
+  organizationId String        @db.Uuid
+  createdById    String        @db.Uuid
+  name           String
+  code           String
+  description    String?
+  type           ProjectType   @default(OTHER)
+  status         ProjectStatus @default(DRAFT)
+  startDate      DateTime?
+  endDate        DateTime?
+  budget         Decimal?      @db.Decimal(15, 2)
+  currency       String        @default("USD")
+  country        String?
+  region         String?
+  client         String?
+  contractNumber String?
+  tags           String[]      @default([])
+  metadata       Json          @default("{}")
+  settings       Json          @default("{}")
+
+  // Spatial extent (bounding box stored as JSON for flexibility)
+  spatialExtent Json?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  organization Organization  @relation(fields: [organizationId], references: [id])
+  createdBy    User          @relation("ProjectCreator", fields: [createdById], references: [id])
+  members      ProjectMember[]
+  layers       ProjectLayer[]
+  surveys      Survey[]
+  inspections  Inspection[]
+  assets       Asset[]
+  savedViews   SavedMapView[]
+  exports      DataExport[]
+  files        FileUpload[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId])
+  @@index([status])
+  @@index([type])
+  @@map("projects")
+}
+
+model ProjectMember {
+  id        String   @id @default(uuid()) @db.Uuid
+  projectId String   @db.Uuid
+  userId    String   @db.Uuid
+  role      UserRole @default(VIEWER)
+  joinedAt  DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+  @@index([projectId])
+  @@index([userId])
+  @@map("project_members")
+}
+
+// ============================================================
+// LAYERS
+// ============================================================
+
+model Layer {
+  id             String             @id @default(uuid()) @db.Uuid
+  organizationId String             @db.Uuid
+  name           String
+  description    String?
+  type           LayerType
+  geometryType   LayerGeometryType?
+  sourceUrl      String?
+  sourceFile     String?
+  attribution    String?
+  minZoom        Int                @default(0)
+  maxZoom        Int                @default(22)
+  opacity        Float              @default(1.0)
+  visible        Boolean            @default(true)
+  style          Json               @default("{}")
+  filters        Json               @default("{}")
+  metadata       Json               @default("{}")
+  featureCount   Int?
+  sizeBytes      Int?
+  crs            String             @default("EPSG:4326")
+  bbox           Json?
+  tags           String[]           @default([])
+  isPublic       Boolean            @default(false)
+  version        Int                @default(1)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  organization   Organization     @relation(fields: [organizationId], references: [id])
+  projectLayers  ProjectLayer[]
+  features       LayerFeature[]
+  layerVersions  LayerVersion[]
+
+  @@index([organizationId])
+  @@index([type])
+  @@map("layers")
+}
+
+model ProjectLayer {
+  id        String  @id @default(uuid()) @db.Uuid
+  projectId String  @db.Uuid
+  layerId   String  @db.Uuid
+  order     Int     @default(0)
+  visible   Boolean @default(true)
+  opacity   Float   @default(1.0)
+  style     Json    @default("{}")
+
+  addedAt DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  layer   Layer   @relation(fields: [layerId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, layerId])
+  @@index([projectId])
+  @@map("project_layers")
+}
+
+model LayerFeature {
+  id         String @id @default(uuid()) @db.Uuid
+  layerId    String @db.Uuid
+  featureId  String
+  properties Json   @default("{}")
+  style      Json   @default("{}")
+
+  // PostGIS geometry column - defined via raw SQL migration
+  // geometry Unsupported("geometry")
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  layer Layer @relation(fields: [layerId], references: [id], onDelete: Cascade)
+
+  @@index([layerId])
+  @@index([featureId])
+  @@map("layer_features")
+}
+
+model LayerVersion {
+  id        String @id @default(uuid()) @db.Uuid
+  layerId   String @db.Uuid
+  version   Int
+  changelog String?
+  fileUrl   String?
+  metadata  Json   @default("{}")
+
+  createdAt   DateTime @default(now())
+  createdById String   @db.Uuid
+
+  layer Layer @relation(fields: [layerId], references: [id], onDelete: Cascade)
+
+  @@unique([layerId, version])
+  @@map("layer_versions")
+}
+
+// ============================================================
+// COORDINATE REFERENCE SYSTEMS
+// ============================================================
+
+model CoordinateReferenceSystem {
+  id          String  @id @default(uuid()) @db.Uuid
+  code        String  @unique
+  name        String
+  description String?
+  proj4def    String?
+  wkt         String?
+  bbox        Json?
+  area        String?
+  isGeographic Boolean @default(true)
+  isGlobal    Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([code])
+  @@map("coordinate_reference_systems")
+}
+
+// ============================================================
+// ASSETS
+// ============================================================
+
+model Asset {
+  id             String      @id @default(uuid()) @db.Uuid
+  organizationId String      @db.Uuid
+  projectId      String?     @db.Uuid
+  name           String
+  code           String
+  description    String?
+  type           String
+  status         AssetStatus @default(OPERATIONAL)
+  manufacturer   String?
+  model          String?
+  serialNumber   String?
+  installDate    DateTime?
+  commissionDate DateTime?
+  decommissionDate DateTime?
+  warrantyExpiry DateTime?
+  lastMaintenanceAt DateTime?
+  nextMaintenanceAt DateTime?
+  owner          String?
+  operator       String?
+  elevation      Float?
+  depth          Float?
+  tags           String[]    @default([])
+  attributes     Json        @default("{}")
+  metadata       Json        @default("{}")
+
+  // Longitude/Latitude stored separately for easy querying
+  longitude Float?
+  latitude  Float?
+  altitude  Float?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  organization  Organization  @relation(fields: [organizationId], references: [id])
+  project       Project?      @relation(fields: [projectId], references: [id])
+  inspections   Inspection[]
+  photos        AssetPhoto[]
+  documents     AssetDocument[]
+  maintenanceLogs MaintenanceLog[]
+  assetHistory  AssetHistory[]
+  comments      Comment[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId])
+  @@index([projectId])
+  @@index([type])
+  @@index([status])
+  @@index([longitude, latitude])
+  @@map("assets")
+}
+
+model AssetHistory {
+  id        String @id @default(uuid()) @db.Uuid
+  assetId   String @db.Uuid
+  field     String
+  oldValue  String?
+  newValue  String?
+  changedBy String @db.Uuid
+
+  changedAt DateTime @default(now())
+
+  asset Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@index([assetId])
+  @@map("asset_history")
+}
+
+model AssetPhoto {
+  id        String  @id @default(uuid()) @db.Uuid
+  assetId   String  @db.Uuid
+  url       String
+  thumbnail String?
+  caption   String?
+  takenAt   DateTime?
+  takenBy   String?
+  isCover   Boolean @default(false)
+
+  createdAt DateTime @default(now())
+
+  asset Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@index([assetId])
+  @@map("asset_photos")
+}
+
+model AssetDocument {
+  id       String  @id @default(uuid()) @db.Uuid
+  assetId  String  @db.Uuid
+  name     String
+  fileUrl  String
+  mimeType String
+  sizeBytes Int?
+  category String?
+  version  String?
+
+  createdAt   DateTime @default(now())
+  uploadedById String  @db.Uuid
+
+  asset Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@index([assetId])
+  @@map("asset_documents")
+}
+
+model MaintenanceLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  assetId     String   @db.Uuid
+  type        String
+  description String
+  cost        Decimal? @db.Decimal(10, 2)
+  currency    String   @default("USD")
+  performedBy String?
+  performedAt DateTime
+  duration    Int?
+  notes       String?
+  attachments Json     @default("[]")
+
+  createdAt   DateTime @default(now())
+  createdById String   @db.Uuid
+
+  asset Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@index([assetId])
+  @@map("maintenance_logs")
+}
+
+// ============================================================
+// WELLS
+// ============================================================
+
+model Well {
+  id             String     @id @default(uuid()) @db.Uuid
+  organizationId String     @db.Uuid
+  projectId      String?    @db.Uuid
+  name           String
+  apiNumber      String?
+  uwi            String?
+  type           WellType   @default(PRODUCTION)
+  status         WellStatus @default(PRODUCING)
+  operator       String?
+  owner          String?
+  field          String?
+  formation      String?
+  reservoir      String?
+  drillDate      DateTime?
+  completionDate DateTime?
+  firstProductionDate DateTime?
+  spudDate       DateTime?
+  totalDepth     Float?
+  kickOffPoint   Float?
+  perforationTop Float?
+  perforationBottom Float?
+  casingSize     Float?
+  tubingSize     Float?
+  longitude      Float
+  latitude       Float
+  elevation      Float?
+  attributes     Json       @default("{}")
+  metadata       Json       @default("{}")
+  tags           String[]   @default([])
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  production   WellProduction[]
+  completions  WellCompletion[]
+
+  @@index([organizationId])
+  @@index([apiNumber])
+  @@index([status])
+  @@index([longitude, latitude])
+  @@map("wells")
+}
+
+model WellProduction {
+  id            String   @id @default(uuid()) @db.Uuid
+  wellId        String   @db.Uuid
+  reportDate    DateTime
+  oilVolume     Float?
+  gasVolume     Float?
+  waterVolume   Float?
+  injectionVolume Float?
+  pressureAvg   Float?
+  temperatureAvg Float?
+  operatingDays Int?
+  notes         String?
+
+  createdAt DateTime @default(now())
+
+  well Well @relation(fields: [wellId], references: [id], onDelete: Cascade)
+
+  @@index([wellId])
+  @@index([reportDate])
+  @@map("well_production")
+}
+
+model WellCompletion {
+  id               String   @id @default(uuid()) @db.Uuid
+  wellId           String   @db.Uuid
+  completionType   String
+  completionDate   DateTime
+  perforationTop   Float?
+  perforationBottom Float?
+  stages           Int?
+  fluidType        String?
+  notes            String?
+
+  createdAt DateTime @default(now())
+
+  well Well @relation(fields: [wellId], references: [id], onDelete: Cascade)
+
+  @@index([wellId])
+  @@map("well_completions")
+}
+
+// ============================================================
+// PIPELINES
+// ============================================================
+
+model Pipeline {
+  id             String         @id @default(uuid()) @db.Uuid
+  organizationId String         @db.Uuid
+  projectId      String?        @db.Uuid
+  name           String
+  code           String
+  type           PipelineType   @default(OIL)
+  status         PipelineStatus @default(ACTIVE)
+  operator       String?
+  diameter       Float?
+  wallThickness  Float?
+  material       String?
+  maxPressure    Float?
+  operatingPressure Float?
+  installDate    DateTime?
+  inspectionDate DateTime?
+  nextInspectionDate DateTime?
+  lengthKm       Float?
+  startLongitude Float?
+  startLatitude  Float?
+  endLongitude   Float?
+  endLatitude    Float?
+  attributes     Json           @default("{}")
+  metadata       Json           @default("{}")
+  tags           String[]       @default([])
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  segments     PipelineSegment[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId])
+  @@index([status])
+  @@map("pipelines")
+}
+
+model PipelineSegment {
+  id           String   @id @default(uuid()) @db.Uuid
+  pipelineId   String   @db.Uuid
+  segmentCode  String
+  startKp      Float
+  endKp        Float
+  length       Float
+  startLon     Float
+  startLat     Float
+  endLon       Float
+  endLat       Float
+  material     String?
+  diameter     Float?
+  wallThickness Float?
+  attributes   Json     @default("{}")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  pipeline Pipeline @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
+
+  @@index([pipelineId])
+  @@map("pipeline_segments")
+}
+
+// ============================================================
+// MINING SITES
+// ============================================================
+
+model MiningSite {
+  id             String      @id @default(uuid()) @db.Uuid
+  organizationId String      @db.Uuid
+  projectId      String?     @db.Uuid
+  name           String
+  code           String
+  commodity      String
+  miningMethod   String?
+  status         AssetStatus @default(OPERATIONAL)
+  operator       String?
+  owner          String?
+  license        String?
+  licenseExpiry  DateTime?
+  startDate      DateTime?
+  longitude      Float
+  latitude       Float
+  areaHectares   Float?
+  depthM         Float?
+  reservesTonnes Float?
+  productionTpa  Float?
+  attributes     Json        @default("{}")
+  metadata       Json        @default("{}")
+  tags           String[]    @default([])
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  drillholes   Drillhole[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId])
+  @@map("mining_sites")
+}
+
+model Drillhole {
+  id            String    @id @default(uuid()) @db.Uuid
+  miningSiteId  String    @db.Uuid
+  holeName      String
+  holeType      String
+  status        String
+  longitude     Float
+  latitude      Float
+  collar        Float?
+  totalDepth    Float?
+  azimuth       Float?
+  dip           Float?
+  startDate     DateTime?
+  endDate       DateTime?
+  attributes    Json      @default("{}")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  miningSite MiningSite @relation(fields: [miningSiteId], references: [id], onDelete: Cascade)
+  samples    DrillholeSample[]
+
+  @@index([miningSiteId])
+  @@map("drillholes")
+}
+
+model DrillholeSample {
+  id          String  @id @default(uuid()) @db.Uuid
+  drillholeId String  @db.Uuid
+  sampleId    String
+  fromDepth   Float
+  toDepth     Float
+  sampleType  String
+  assayResults Json   @default("{}")
+  labId       String?
+  submittedAt DateTime?
+  receivedAt  DateTime?
+
+  createdAt DateTime @default(now())
+
+  drillhole Drillhole @relation(fields: [drillholeId], references: [id], onDelete: Cascade)
+
+  @@index([drillholeId])
+  @@map("drillhole_samples")
+}
+
+// ============================================================
+// GEOTHERMAL SITES
+// ============================================================
+
+model GeothermalSite {
+  id             String      @id @default(uuid()) @db.Uuid
+  organizationId String      @db.Uuid
+  projectId      String?     @db.Uuid
+  name           String
+  code           String
+  status         AssetStatus @default(OPERATIONAL)
+  operator       String?
+  owner          String?
+  license        String?
+  resourceType   String?
+  installedCapacityMw Float?
+  netCapacityMw  Float?
+  longitude      Float
+  latitude       Float
+  elevation      Float?
+  reservoirDepth Float?
+  reservoirTemp  Float?
+  firstPowerDate DateTime?
+  attributes     Json        @default("{}")
+  metadata       Json        @default("{}")
+  tags           String[]    @default([])
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@unique([organizationId, code])
+  @@index([organizationId])
+  @@map("geothermal_sites")
+}
+
+// ============================================================
+// ENVIRONMENTAL
+// ============================================================
+
+model EnvironmentalSite {
+  id             String      @id @default(uuid()) @db.Uuid
+  organizationId String      @db.Uuid
+  projectId      String?     @db.Uuid
+  name           String
+  code           String
+  siteType       String
+  status         AssetStatus @default(OPERATIONAL)
+  longitude      Float
+  latitude       Float
+  areaHectares   Float?
+  regulatoryId   String?
+  complianceStatus String?
+  lastAuditDate  DateTime?
+  nextAuditDate  DateTime?
+  attributes     Json        @default("{}")
+  metadata       Json        @default("{}")
+  tags           String[]    @default([])
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  organization    Organization     @relation(fields: [organizationId], references: [id])
+  samplingPoints  SamplingPoint[]
+  monitoringStations MonitoringStation[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId])
+  @@map("environmental_sites")
+}
+
+model SamplingPoint {
+  id                  String     @id @default(uuid()) @db.Uuid
+  environmentalSiteId String     @db.Uuid
+  name                String
+  code                String
+  sampleType          SampleType @default(SOIL)
+  longitude           Float
+  latitude            Float
+  depth               Float?
+  elevation           Float?
+  isActive            Boolean    @default(true)
+  attributes          Json       @default("{}")
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  environmentalSite EnvironmentalSite @relation(fields: [environmentalSiteId], references: [id], onDelete: Cascade)
+  samples           EnvironmentalSample[]
+
+  @@index([environmentalSiteId])
+  @@map("sampling_points")
+}
+
+model EnvironmentalSample {
+  id              String     @id @default(uuid()) @db.Uuid
+  samplingPointId String     @db.Uuid
+  sampleCode      String
+  sampleType      SampleType @default(SOIL)
+  collectedAt     DateTime
+  collectedBy     String?
+  labResults      Json       @default("{}")
+  labId           String?
+  receivedAt      DateTime?
+  analysisDate    DateTime?
+  qualityFlags    String[]   @default([])
+  remarks         String?
+
+  createdAt DateTime @default(now())
+
+  samplingPoint SamplingPoint @relation(fields: [samplingPointId], references: [id], onDelete: Cascade)
+
+  @@index([samplingPointId])
+  @@index([collectedAt])
+  @@map("environmental_samples")
+}
+
+model MonitoringStation {
+  id                  String  @id @default(uuid()) @db.Uuid
+  environmentalSiteId String  @db.Uuid
+  name                String
+  code                String
+  stationType         String
+  longitude           Float
+  latitude            Float
+  elevation           Float?
+  installDate         DateTime?
+  isActive            Boolean @default(true)
+  dataFrequency       String?
+  lastDataAt          DateTime?
+  attributes          Json    @default("{}")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  environmentalSite EnvironmentalSite @relation(fields: [environmentalSiteId], references: [id], onDelete: Cascade)
+  readings          StationReading[]
+
+  @@index([environmentalSiteId])
+  @@map("monitoring_stations")
+}
+
+model StationReading {
+  id                String   @id @default(uuid()) @db.Uuid
+  stationId         String   @db.Uuid
+  readingTime       DateTime
+  parameters        Json
+  rawData           Json?
+  qualityCode       String?
+  isValid           Boolean  @default(true)
+
+  createdAt DateTime @default(now())
+
+  station MonitoringStation @relation(fields: [stationId], references: [id], onDelete: Cascade)
+
+  @@index([stationId])
+  @@index([readingTime])
+  @@map("station_readings")
+}
+
+// ============================================================
+// SURVEYS
+// ============================================================
+
+model Survey {
+  id           String       @id @default(uuid()) @db.Uuid
+  projectId    String       @db.Uuid
+  name         String
+  description  String?
+  type         SurveyType   @default(TOPOGRAPHIC)
+  status       SurveyStatus @default(PLANNED)
+  assignedToId String?      @db.Uuid
+  conductedById String?     @db.Uuid
+  plannedDate  DateTime?
+  startDate    DateTime?
+  endDate      DateTime?
+  area         Float?
+  lengthKm     Float?
+  equipment    Json         @default("[]")
+  methodology  String?
+  accuracy     String?
+  datum        String?
+  southWestLon Float?
+  southWestLat Float?
+  northEastLon Float?
+  northEastLat Float?
+  tags         String[]     @default([])
+  metadata     Json         @default("{}")
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  project     Project      @relation(fields: [projectId], references: [id])
+  assignedTo  User?        @relation("SurveyAssignee", fields: [assignedToId], references: [id])
+  conductedBy User?        @relation("SurveyConductor", fields: [conductedById], references: [id])
+  observations SurveyObservation[]
+  files        FileUpload[]
+
+  @@index([projectId])
+  @@index([status])
+  @@map("surveys")
+}
+
+model SurveyObservation {
+  id          String   @id @default(uuid()) @db.Uuid
+  surveyId    String   @db.Uuid
+  code        String
+  description String?
+  longitude   Float
+  latitude    Float
+  elevation   Float?
+  observedAt  DateTime
+  attributes  Json     @default("{}")
+  photos      Json     @default("[]")
+
+  createdAt DateTime @default(now())
+
+  survey Survey @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+
+  @@index([surveyId])
+  @@map("survey_observations")
+}
+
+// ============================================================
+// INSPECTIONS
+// ============================================================
+
+model Inspection {
+  id           String             @id @default(uuid()) @db.Uuid
+  projectId    String             @db.Uuid
+  assetId      String?            @db.Uuid
+  inspectorId  String             @db.Uuid
+  title        String
+  description  String?
+  type         InspectionType     @default(ROUTINE)
+  status       InspectionStatus   @default(SCHEDULED)
+  severity     InspectionSeverity @default(INFORMATIONAL)
+  scheduledAt  DateTime?
+  startedAt    DateTime?
+  completedAt  DateTime?
+  longitude    Float?
+  latitude     Float?
+  findings     Json               @default("[]")
+  recommendations Json            @default("[]")
+  score        Float?
+  passedCount  Int                @default(0)
+  failedCount  Int                @default(0)
+  naCount      Int                @default(0)
+  signature    String?
+  metadata     Json               @default("{}")
+  tags         String[]           @default([])
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  project    Project    @relation(fields: [projectId], references: [id])
+  asset      Asset?     @relation(fields: [assetId], references: [id])
+  inspector  User       @relation("InspectionInspector", fields: [inspectorId], references: [id])
+  items      InspectionItem[]
+  photos     InspectionPhoto[]
+  files      FileUpload[]
+  comments   Comment[]
+
+  @@index([projectId])
+  @@index([assetId])
+  @@index([inspectorId])
+  @@index([status])
+  @@map("inspections")
+}
+
+model InspectionItem {
+  id           String             @id @default(uuid()) @db.Uuid
+  inspectionId String             @db.Uuid
+  category     String
+  item         String
+  description  String?
+  result       String?
+  severity     InspectionSeverity @default(INFORMATIONAL)
+  passed       Boolean?
+  notes        String?
+  photoUrls    Json               @default("[]")
+  order        Int                @default(0)
+
+  inspection Inspection @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+
+  @@index([inspectionId])
+  @@map("inspection_items")
+}
+
+model InspectionPhoto {
+  id           String   @id @default(uuid()) @db.Uuid
+  inspectionId String   @db.Uuid
+  url          String
+  thumbnail    String?
+  caption      String?
+  longitude    Float?
+  latitude     Float?
+  takenAt      DateTime?
+  itemId       String?  @db.Uuid
+
+  createdAt DateTime @default(now())
+
+  inspection Inspection @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+
+  @@index([inspectionId])
+  @@map("inspection_photos")
+}
+
+// ============================================================
+// GEOFENCING
+// ============================================================
+
+model Geofence {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  name           String
+  description    String?
+  type           GeofenceType @default(POLYGON)
+  radiusMeters   Float?
+  centerLon      Float?
+  centerLat      Float?
+  isActive       Boolean      @default(true)
+  alertOnEntry   Boolean      @default(false)
+  alertOnExit    Boolean      @default(false)
+  metadata       Json         @default("{}")
+  tags           String[]     @default([])
+
+  // GeoJSON geometry stored as JSON
+  geometry Json
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  alerts       GeofenceAlert[]
+
+  @@index([organizationId])
+  @@map("geofences")
+}
+
+model GeofenceAlert {
+  id          String   @id @default(uuid()) @db.Uuid
+  geofenceId  String   @db.Uuid
+  entityType  String
+  entityId    String
+  alertType   String
+  longitude   Float?
+  latitude    Float?
+  triggeredAt DateTime @default(now())
+  resolved    Boolean  @default(false)
+  resolvedAt  DateTime?
+  metadata    Json     @default("{}")
+
+  geofence Geofence @relation(fields: [geofenceId], references: [id], onDelete: Cascade)
+
+  @@index([geofenceId])
+  @@index([triggeredAt])
+  @@map("geofence_alerts")
+}
+
+// ============================================================
+// ANNOTATIONS
+// ============================================================
+
+model Annotation {
+  id          String   @id @default(uuid()) @db.Uuid
+  projectId   String   @db.Uuid
+  createdById String   @db.Uuid
+  title       String?
+  content     String?
+  type        String   @default("note")
+  longitude   Float?
+  latitude    Float?
+  geometry    Json?
+  style       Json     @default("{}")
+  isPublic    Boolean  @default(true)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  createdBy User @relation(fields: [createdById], references: [id])
+
+  @@index([projectId])
+  @@index([createdById])
+  @@map("annotations")
+}
+
+// ============================================================
+// SAVED MAP VIEWS
+// ============================================================
+
+model SavedMapView {
+  id             String  @id @default(uuid()) @db.Uuid
+  organizationId String  @db.Uuid
+  projectId      String? @db.Uuid
+  userId         String  @db.Uuid
+  name           String
+  description    String?
+  centerLon      Float
+  centerLat      Float
+  zoom           Float
+  bearing        Float   @default(0)
+  pitch          Float   @default(0)
+  layerStates    Json    @default("[]")
+  filters        Json    @default("{}")
+  isDefault      Boolean @default(false)
+  isPublic       Boolean @default(false)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  project      Project?     @relation(fields: [projectId], references: [id])
+  user         User         @relation(fields: [userId], references: [id])
+
+  @@index([organizationId])
+  @@index([projectId])
+  @@index([userId])
+  @@map("saved_map_views")
+}
+
+// ============================================================
+// FILES
+// ============================================================
+
+model FileUpload {
+  id           String       @id @default(uuid()) @db.Uuid
+  organizationId String     @db.Uuid
+  uploadedById String       @db.Uuid
+  projectId    String?      @db.Uuid
+  surveyId     String?      @db.Uuid
+  inspectionId String?      @db.Uuid
+  name         String
+  originalName String
+  mimeType     String
+  sizeBytes    Int
+  storageKey   String
+  storageUrl   String?
+  category     FileCategory @default(DOCUMENT)
+  checksum     String?
+  isPublic     Boolean      @default(false)
+  metadata     Json         @default("{}")
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  uploadedBy   User        @relation(fields: [uploadedById], references: [id])
+  project      Project?    @relation(fields: [projectId], references: [id])
+  survey       Survey?     @relation(fields: [surveyId], references: [id])
+  inspection   Inspection? @relation(fields: [inspectionId], references: [id])
+
+  @@index([organizationId])
+  @@index([projectId])
+  @@index([uploadedById])
+  @@map("file_uploads")
+}
+
+// ============================================================
+// NOTIFICATIONS
+// ============================================================
+
+model Notification {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String           @db.Uuid
+  userId         String           @db.Uuid
+  type           NotificationType @default(INFO)
+  title          String
+  message        String
+  data           Json             @default("{}")
+  readAt         DateTime?
+  actionUrl      String?
+  expiresAt      DateTime?
+
+  createdAt DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  user         User         @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([organizationId])
+  @@index([readAt])
+  @@map("notifications")
+}
+
+// ============================================================
+// COMMENTS
+// ============================================================
+
+model Comment {
+  id           String  @id @default(uuid()) @db.Uuid
+  authorId     String  @db.Uuid
+  entityType   String
+  entityId     String
+  content      String
+  assetId      String? @db.Uuid
+  inspectionId String? @db.Uuid
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  author     User        @relation(fields: [authorId], references: [id])
+  asset      Asset?      @relation(fields: [assetId], references: [id])
+  inspection Inspection? @relation(fields: [inspectionId], references: [id])
+
+  @@index([entityType, entityId])
+  @@index([authorId])
+  @@map("comments")
+}
+
+// ============================================================
+// AUDIT LOGS
+// ============================================================
+
+model AuditLog {
+  id             String      @id @default(uuid()) @db.Uuid
+  organizationId String      @db.Uuid
+  userId         String?     @db.Uuid
+  action         AuditAction
+  entityType     String
+  entityId       String?
+  changes        Json?
+  metadata       Json        @default("{}")
+  ipAddress      String?
+  userAgent      String?
+  sessionId      String?
+
+  createdAt DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  user         User?        @relation(fields: [userId], references: [id])
+
+  @@index([organizationId])
+  @@index([userId])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+// ============================================================
+// DATA EXPORTS
+// ============================================================
+
+model DataExport {
+  id          String    @id @default(uuid()) @db.Uuid
+  projectId   String    @db.Uuid
+  requestedBy String    @db.Uuid
+  format      String
+  filters     Json      @default("{}")
+  status      JobStatus @default(PENDING)
+  fileUrl     String?
+  sizeBytes   Int?
+  rowCount    Int?
+  errorMessage String?
+  startedAt   DateTime?
+  completedAt DateTime?
+  expiresAt   DateTime?
+
+  createdAt DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id])
+
+  @@index([projectId])
+  @@index([requestedBy])
+  @@map("data_exports")
+}
+
+// ============================================================
+// BACKGROUND JOBS
+// ============================================================
+
+model BackgroundJob {
+  id        String    @id @default(uuid()) @db.Uuid
+  queue     String
+  name      String
+  data      Json      @default("{}")
+  status    JobStatus @default(PENDING)
+  attempts  Int       @default(0)
+  maxAttempts Int     @default(3)
+  error     String?
+  result    Json?
+  startedAt DateTime?
+  finishedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([queue])
+  @@index([status])
+  @@index([createdAt])
+  @@map("background_jobs")
+}
+
+// ============================================================
+// SYSTEM SETTINGS
+// ============================================================
+
+model SystemSetting {
+  id          String  @id @default(uuid()) @db.Uuid
+  key         String  @unique
+  value       Json
+  description String?
+  isPublic    Boolean @default(false)
+
+  updatedAt   DateTime @updatedAt
+  updatedById String?  @db.Uuid
+
+  @@index([key])
+  @@map("system_settings")
+}
+
+model DashboardWidget {
+  id             String  @id @default(uuid()) @db.Uuid
+  organizationId String  @db.Uuid
+  userId         String  @db.Uuid
+  name           String
+  widgetType     String
+  config         Json    @default("{}")
+  position       Json    @default("{}")
+  isVisible      Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([organizationId, userId])
+  @@map("dashboard_widgets")
+}

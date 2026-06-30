@@ -1,0 +1,54 @@
+services:
+  postgres:
+    image: postgis/postgis:15-3.4
+    container_name: geovision_postgres_dev
+    environment:
+      POSTGRES_DB: geovision_dev
+      POSTGRES_USER: geovision
+      POSTGRES_PASSWORD: geovision_secret
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres_dev_data:/var/lib/postgresql/data
+      - ./database/init:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U geovision']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - geovision_dev_network
+
+  redis:
+    image: redis:7-alpine
+    container_name: geovision_redis_dev
+    ports:
+      - '6379:6379'
+    volumes:
+      - redis_dev_data:/data
+    networks:
+      - geovision_dev_network
+
+  minio:
+    image: minio/minio:latest
+    container_name: geovision_minio_dev
+    environment:
+      MINIO_ROOT_USER: geovision_minio
+      MINIO_ROOT_PASSWORD: geovision_minio_secret
+    ports:
+      - '9000:9000'
+      - '9001:9001'
+    volumes:
+      - minio_dev_data:/data
+    command: server /data --console-address ':9001'
+    networks:
+      - geovision_dev_network
+
+volumes:
+  postgres_dev_data:
+  redis_dev_data:
+  minio_dev_data:
+
+networks:
+  geovision_dev_network:
+    driver: bridge
